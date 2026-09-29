@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RealAdvisor signature generator</title>
+  <style>
+    :root { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #243044; background: #f4f7fa; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    header { padding: 28px clamp(20px, 4vw, 52px); background: #fff; border-bottom: 1px solid #e2e8ef; }
+    h1 { margin: 0 0 6px; font-size: clamp(22px, 2.6vw, 30px); letter-spacing: -.025em; }
+    p { margin: 0; line-height: 1.5; color: #627084; }
+    main { max-width: 1340px; margin: 0 auto; padding: 30px clamp(16px, 3vw, 40px) 50px; display: grid; grid-template-columns: minmax(300px, 420px) minmax(0, 1fr); align-items: start; gap: 24px; }
+    .card { background: white; border: 1px solid #e0e7ee; border-radius: 15px; box-shadow: 0 6px 24px rgba(30, 50, 70, .045); padding: 24px; min-width: 0; }
+    h2 { margin: 0 0 17px; font-size: 17px; }
+    h3 { margin: 23px 0 12px; font-size: 14px; color: #47576a; }
+    label { display: block; font-size: 13px; font-weight: 600; margin: 13px 0 6px; }
+    input[type="text"], input[type="email"], input[type="url"], input[type="tel"], textarea { width: 100%; border: 1px solid #cbd5df; border-radius: 8px; padding: 10px 11px; font: inherit; font-size: 14px; color: #263242; background: #fff; }
+    input:focus, textarea:focus { outline: 2px solid #1793d2; outline-offset: 1px; }
+    textarea { resize: vertical; min-height: 76px; }
+    .check { display: flex; gap: 9px; align-items: center; font-weight: 500; margin: 13px 0; }
+    .check input { accent-color: #1793d2; width: 16px; height: 16px; }
+    .hint { font-size: 12px; margin-top: 5px; }
+    .error { color: #aa3640; }
+    .preview { overflow-x: auto; padding: 24px 12px; border: 1px solid #e2e8ef; border-radius: 10px; background: #fff; min-height: 260px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0; }
+    button { border: 1px solid #cbd5df; background: #fff; color: #27384d; border-radius: 8px; padding: 10px 14px; font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
+    button:hover { background: #f2f8fc; }
+    button.primary { border-color: #147eb8; background: #1793d2; color: white; }
+    button.primary:hover { background: #147eb8; }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    #output { min-height: 190px; font: 12px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; }
+    #status { min-height: 20px; font-size: 13px; color: #246646; }
+    @media (max-width: 850px) { main { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>RealAdvisor signature generator</h1>
+    <p>Enter your details, preview the result, then copy the signature or its HTML code.</p>
+  </header>
+  <main>
+    <section class="card" aria-labelledby="details-heading">
+      <h2 id="details-heading">Your details</h2>
+      <form id="form" novalidate>
+        <label for="name">Full name</label><input id="name" type="text" value="Germán Diverio Canaparo" autocomplete="name">
+        <label for="role">Job title</label><input id="role" type="text" value="Customer Success - Team Lead" autocomplete="organization-title">
+        <label for="phone">Phone</label><input id="phone" type="tel" value="+34 951 79 40 24" autocomplete="tel">
+        <label for="email">Email</label><input id="email" type="email" value="german@realadvisor.com" autocomplete="email">
+        <label for="address">Street address</label><input id="address" type="text" value="Rte de Saint-Julien 198,">
+        <label for="city">Postal code and city</label><input id="city" type="text" value="1228 Plan-les-Ouates">
+        <label for="country">Country</label><input id="country" type="text" value="Switzerland">
+        <h3>Meeting link</h3>
+        <label class="check"><input id="meetingEnabled" type="checkbox"> Include “Book a meeting with me” button</label>
+        <label for="meetingUrl">Calendly URL</label><input id="meetingUrl" type="url" placeholder="https://calendly.com/your-name/meeting" inputmode="url">
+        <p id="meetingError" class="hint" role="alert"></p>
+        <h3>Other options</h3>
+        <label class="check"><input id="disclaimerEnabled" type="checkbox" checked> Include confidentiality notice</label>
+        <button type="button" id="clear">Clear personal details</button>
+      </form>
+    </section>
+    <section class="card" aria-labelledby="preview-heading">
+      <h2 id="preview-heading">Preview</h2>
+      <div id="preview" class="preview" aria-live="polite"></div>
+      <div class="actions">
+        <button type="button" class="primary" id="copySignature">Copy signature</button>
+        <button type="button" id="copyCode">Copy HTML code</button>
+        <button type="button" id="download">Download HTML</button>
+      </div>
+      <p id="status" role="status" aria-live="polite"></p>
+      <label for="output">HTML code</label>
+      <textarea id="output" readonly spellcheck="false"></textarea>
+      <p class="hint">For an email client, try “Copy signature” and paste it into the signature editor. “Copy HTML code” is for editors that accept HTML source.</p>
+    </section>
+  </main>
+  <script>
+    (() => {
+      'use strict';
+      const $ = id => document.getElementById(id);
+      const fields = ['name', 'role', 'phone', 'email', 'address', 'city', 'country'];
+      const notice = 'The content of this email is confidential and intended for the recipient specified in message only. It is strictly forbidden to share any part of this message with any third party, without the written consent of the sender. If you received this message by mistake, please reply to this message and delete it, so that we can ensure such a mistake does not occur in the future.';
+      const escapeHtml = value => String(value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+      const cell = (content, style = '') => `<tr><td style="padding:0;${style}">${content}</td></tr>`;
+      const txt = id => $(id).value.trim();
+      const website = 'https://www.realadvisor.es';
+      const logo = 'https://realadvisor.ch/wp-content/uploads/2023/11/RealAdvisor-logo.svg';
+      function validMeetingUrl() {
+        if (!$('meetingEnabled').checked) return '';
+        try {
+          const url = new URL(txt('meetingUrl'));
+          return url.protocol === 'https:' && (url.hostname === 'calendly.com' || url.hostname.endsWith('.calendly.com')) ? url.href : '';
+        } catch { return ''; }
+      }
+      function render() {
+        const name = escapeHtml(txt('name'));
+        const role = escapeHtml(txt('role'));
+        const phone = escapeHtml(txt('phone'));
+        const email = txt('email');
+        const address = escapeHtml(txt('address'));
+        const city = escapeHtml(txt('city'));
+        const country = escapeHtml(txt('country'));
+        const url = validMeetingUrl();
+        const badUrl = $('meetingEnabled').checked && !url;
+        $('meetingError').textContent = badUrl ? 'Enter a valid https://calendly.com/ link to include the button.' : '';
+        $('meetingError').classList.toggle('error', badUrl);
+        $('meetingUrl').setAttribute('aria-invalid', badUrl ? 'true' : 'false');
+        const muted = 'color:#9b9b9b;font-family:Arial,sans-serif;font-size:13px;line-height:19px;';
+        const identity = 'color:#3d3c3f;font-family:Arial,sans-serif;font-size:14px;line-height:20px;';
+        const rows = [
+          name && cell(`<strong>${name}</strong>`, identity),
+          role && cell(role, `padding-bottom:11px;${identity}`),
+          phone && cell(`Phone: <a href="tel:${escapeHtml(txt('phone').replace(/[^+\d]/g, ''))}" style="color:#9b9b9b;text-decoration:none;">${phone}</a>`, muted),
+          email && cell(`E-mail: <a href="mailto:${escapeHtml(email)}" style="color:#1793d2;text-decoration:underline;">${escapeHtml(email)}</a>`, muted),
+          address && cell(address, muted),
+          city && cell(city, muted),
+          country && cell(country, muted),
+          url && cell(`<a href="${escapeHtml(url)}" target="_blank" style="display:inline-block;background-color:#1793d2;border:1px solid #1793d2;border-radius:4px;color:#ffffff;font-family:Arial,sans-serif;font-size:13px;font-weight:bold;line-height:18px;padding:8px 13px;text-align:center;text-decoration:none;">Book a meeting with me</a>`, 'padding-top:12px;')
+        ].filter(Boolean).join('');
+        const disclaimer = $('disclaimerEnabled').checked ? `<tr><td colspan="2" style="padding:8px 0 0;border-top:1px solid #1793d2;color:#9b9b9b;font-family:Arial,sans-serif;font-size:11px;line-height:16px;">${escapeHtml(notice)}</td></tr>` : '';
+        const html = `<table cellpadding="0" cellspacing="0" border="0" role="presentation" style="border-collapse:collapse;max-width:650px;"><tbody><tr><td align="center" valign="middle" style="width:165px;padding:6px 24px 6px 0;text-align:center;vertical-align:middle;"><a href="${website}" target="_blank" style="display:inline-block;"><img src="${logo}" alt="RealAdvisor" width="141" style="width:141px;height:auto;display:block;margin:0 auto;border:0;"></a></td><td valign="middle" style="padding:6px 0 6px 24px;vertical-align:middle;"><table cellpadding="0" cellspacing="0" border="0" role="presentation"><tbody>${rows}</tbody></table></td></tr>${disclaimer}</tbody></table>`;
+        $('preview').innerHTML = html;
+        $('output').value = html;
+        $('copySignature').disabled = badUrl;
+        $('copyCode').disabled = badUrl;
+        $('download').disabled = badUrl;
+        $('status').textContent = '';
+        return html;
+      }
+      async function copyCode() {
+        const html = render();
+        try { await navigator.clipboard.writeText(html); $('status').textContent = 'HTML code copied.'; }
+        catch { $('output').focus(); $('output').select(); $('status').textContent = 'Select and copy the highlighted HTML code.'; }
+      }
+      async function copySignature() {
+        const html = render();
+        try {
+          if (!navigator.clipboard?.write || !window.ClipboardItem) throw new Error('Rich clipboard unavailable');
+          await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], {type:'text/html'}), 'text/plain': new Blob([$('preview').innerText], {type:'text/plain'}) })]);
+          $('status').textContent = 'Signature copied. Paste it into your email signature settings.';
+        } catch {
+          const range = document.createRange();
+          range.selectNodeContents($('preview'));
+          const selection = window.getSelection();
+          selection.removeAllRanges(); selection.addRange(range);
+          $('status').textContent = 'Select and copy the highlighted signature, then paste it into your email settings.';
+        }
+      }
+      $('form').addEventListener('input', render);
+      $('form').addEventListener('change', render);
+      $('copyCode').addEventListener('click', copyCode);
+      $('copySignature').addEventListener('click', copySignature);
+      $('download').addEventListener('click', () => {
+        const blob = new Blob([render()], {type:'text/html;charset=utf-8'});
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a'); link.href = url; link.download = 'realadvisor-signature.html'; link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        $('status').textContent = 'Signature HTML downloaded.';
+      });
+      $('clear').addEventListener('click', () => {
+        fields.forEach(id => $(id).value = '');
+        $('meetingUrl').value = '';
+        $('meetingEnabled').checked = false;
+        render(); $('name').focus();
+      });
+      render();
+    })();
+  </script>
+</body>
+</html>
